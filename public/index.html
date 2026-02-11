@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>語彙の代謝 — Lexicon Metabolism</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0a0a0f;
+  --surface: #12121a;
+  --border: #1e1e2e;
+  --text: #c8c8d0;
+  --text-dim: #666680;
+  --accent: #88aaff;
+  --natural: #4a9;
+  --abstract: #a6f;
+  --quality: #fa6;
+  --action: #f66;
+  --relation: #6cf;
+  --being: #ccc;
+  --alive: #4f4;
+  --dying: #f44;
+  --born: #4ff;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Canvas background */
+#bgCanvas {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.container {
+  position: relative;
+  z-index: 1;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+header {
+  text-align: center;
+  margin-bottom: 3rem;
+}
+
+header h1 {
+  font-size: 2.5rem;
+  font-weight: 300;
+  letter-spacing: 0.1em;
+  color: var(--text);
+  margin-bottom: 0.3rem;
+}
+
+header h1 .jp { 
+  font-size: 1.2rem; 
+  color: var(--text-dim); 
+  display: block;
+  margin-bottom: 0.5rem;
+  letter-spacing: 0.3em;
+}
+
+header .subtitle {
+  font-size: 0.95rem;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.gen-display {
+  font-size: 0.85rem;
+  color: var(--accent);
+  margin-top: 0.5rem;
+  font-family: monospace;
+}
+
+/* Stats bar */
+.stats-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  text-align: center;
+}
+
+.stat-card .value {
+  font-size: 1.8rem;
+  font-weight: 200;
+  font-family: monospace;
+}
+
+.stat-card .label {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-top: 0.3rem;
+}
+
+/* Main grid */
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr; }
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.5rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.panel.full { grid-column: 1 / -1; }
+
+.panel h2 {
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--text-dim);
+  margin-bottom: 1rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.panel h2 .jp {
+  font-size: 0.8rem;
+  opacity: 0.5;
+  margin-left: 0.5rem;
+}
+
+/* Organism visualization */
+#organismCanvas {
+  width: 100%;
+  height: 400px;
+  border-radius: 6px;
+}
+
+/* Word cells */
+.word-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.word-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.02);
+  transition: all 0.4s ease;
+  cursor: default;
+  position: relative;
+}
+
+.word-cell .phoneme { font-weight: 500; }
+.word-cell .meaning { color: var(--text-dim); font-size: 0.75rem; }
+
+.word-cell .fitness-bar {
+  position: absolute;
+  bottom: 0; left: 0;
+  height: 2px;
+  border-radius: 0 0 20px 20px;
+  transition: width 0.5s ease;
+}
+
+.word-cell.natural { border-color: rgba(68,170,153,0.3); }
+.word-cell.natural .fitness-bar { background: var(--natural); }
+.word-cell.abstract { border-color: rgba(170,102,255,0.3); }
+.word-cell.abstract .fitness-bar { background: var(--abstract); }
+.word-cell.quality { border-color: rgba(255,170,102,0.3); }
+.word-cell.quality .fitness-bar { background: var(--quality); }
+.word-cell.action { border-color: rgba(255,102,102,0.3); }
+.word-cell.action .fitness-bar { background: var(--action); }
+.word-cell.relation { border-color: rgba(102,204,255,0.3); }
+.word-cell.relation .fitness-bar { background: var(--relation); }
+
+.word-cell.dying {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
+/* Lineage panel */
+.lineage-list {
+  max-height: 350px;
+  overflow-y: auto;
+}
+
+.lineage-item {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+}
+
+.lineage-item .concept {
+  font-weight: 500;
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+.lineage-item .incarnations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+}
+
+.incarnation {
+  font-size: 0.75rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.05);
+  color: var(--text-dim);
+}
+
+.incarnation.alive {
+  background: rgba(68,255,68,0.1);
+  color: var(--alive);
+  border: 1px solid rgba(68,255,68,0.2);
+}
+
+.incarnation.dead {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Compound network */
+.compound-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.compound-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.compound-row .concept-name {
+  min-width: 70px;
+  color: var(--text);
+}
+
+.compound-row .bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.05);
+  overflow: hidden;
+}
+
+.compound-row .bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.5s ease;
+}
+
+.compound-row .count {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  min-width: 25px;
+  text-align: right;
+}
+
+/* Turnover rate */
+.turnover-display {
+  text-align: center;
+  padding: 2rem;
+}
+
+.turnover-display .rate {
+  font-size: 3rem;
+  font-weight: 200;
+  font-family: monospace;
+}
+
+.turnover-display .unit {
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.turnover-display .explanation {
+  margin-top: 1rem;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+  line-height: 1.6;
+}
+
+/* Sentence generation */
+.sentence-box {
+  text-align: center;
+  padding: 1.5rem;
+}
+
+.sentence-box .lexicon-text {
+  font-size: 1.3rem;
+  letter-spacing: 0.15em;
+  color: var(--text);
+  margin-bottom: 0.5rem;
+  font-weight: 300;
+}
+
+.sentence-box .gloss {
+  font-size: 0.9rem;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.sentence-box .gen-label {
+  font-size: 0.7rem;
+  color: var(--accent);
+  margin-top: 0.5rem;
+  font-family: monospace;
+}
+
+/* Controls */
+.controls {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+button {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  transition: all 0.2s;
+}
+
+button:hover {
+  background: rgba(255,255,255,0.1);
+  border-color: var(--accent);
+}
+
+button.active {
+  background: rgba(136,170,255,0.15);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Event log */
+.event-log {
+  max-height: 250px;
+  overflow-y: auto;
+  font-family: monospace;
+  font-size: 0.8rem;
+}
+
+.event-log .event {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid rgba(255,255,255,0.02);
+  display: flex;
+  gap: 0.5rem;
+}
+
+.event .gen-tag {
+  color: var(--text-dim);
+  min-width: 60px;
+}
+
+.event.birth { color: var(--born); }
+.event.death { color: var(--dying); }
+.event.compound { color: var(--abstract); }
+.event.shift { color: var(--quality); }
+
+/* Category breakdown */
+.category-breakdown {
+  display: flex;
+  height: 30px;
+  border-radius: 15px;
+  overflow: hidden;
+  margin-bottom: 1rem;
+}
+
+.cat-segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  color: rgba(255,255,255,0.8);
+  transition: flex 0.5s ease;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.cat-legend span {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.cat-legend .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+/* Essay overlay */
+.essay-toggle {
+  position: fixed;
+  bottom: 2rem;
+  right: 2rem;
+  z-index: 10;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.essay-toggle:hover {
+  background: rgba(136,170,255,0.15);
+  transform: scale(1.1);
+}
+
+.essay-overlay {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background: rgba(10,10,15,0.95);
+  z-index: 20;
+  display: none;
+  overflow-y: auto;
+}
+
+.essay-overlay.visible { display: block; }
+
+.essay-content {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 4rem 2rem;
+  line-height: 1.8;
+}
+
+.essay-content h2 {
+  font-size: 1.8rem;
+  font-weight: 300;
+  margin-bottom: 0.5rem;
+  color: var(--text);
+}
+
+.essay-content .essay-subtitle {
+  color: var(--text-dim);
+  font-style: italic;
+  margin-bottom: 2rem;
+}
+
+.essay-content p {
+  margin-bottom: 1.2rem;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.essay-content .close-essay {
+  position: fixed;
+  top: 1.5rem;
+  right: 1.5rem;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  z-index: 21;
+}
+
+.essay-content em { color: var(--accent); font-style: normal; }
+.essay-content strong { color: var(--text); font-weight: 500; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<div class="container">
+  <header>
+    <h1>
+      <span class="jp">語彙の代謝</span>
+      Lexicon Metabolism
+    </h1>
+    <div class="subtitle">The living biochemistry of an evolving language</div>
+    <div class="gen-display" id="genDisplay">Connecting to lexicon...</div>
+  </header>
+
+  <!-- Stats -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-card">
+      <div class="value" id="statLiving">—</div>
+      <div class="label">Living Words</div>
+    </div>
+    <div class="stat-card">
+      <div class="value" id="statExtinct">—</div>
+      <div class="label">Total Extinct</div>
+    </div>
+    <div class="stat-card">
+      <div class="value" id="statCompounds">—</div>
+      <div class="label">Compounds</div>
+    </div>
+    <div class="stat-card">
+      <div class="value" id="statTurnover">—</div>
+      <div class="label">Turnover Rate</div>
+    </div>
+    <div class="stat-card">
+      <div class="value" id="statAvgFit">—</div>
+      <div class="label">Avg Fitness</div>
+    </div>
+    <div class="stat-card">
+      <div class="value" id="statShifts">—</div>
+      <div class="label">Sound Shifts</div>
+    </div>
+  </div>
+
+  <!-- Sentence -->
+  <div class="panel full">
+    <div class="sentence-box" id="sentenceBox">
+      <div class="lexicon-text" id="sentenceText">...</div>
+      <div class="gloss" id="sentenceGloss">...</div>
+      <div class="gen-label" id="sentenceGen"></div>
+    </div>
+  </div>
+
+  <!-- Main grid -->
+  <div class="grid">
+    <!-- Organism visualization -->
+    <div class="panel full">
+      <h2>Metabolic Visualization <span class="jp">代謝の視覚化</span></h2>
+      <canvas id="organismCanvas"></canvas>
+    </div>
+
+    <!-- Living vocabulary -->
+    <div class="panel">
+      <h2>Living Vocabulary <span class="jp">生きた語彙</span></h2>
+      <div class="category-breakdown" id="catBreakdown"></div>
+      <div class="cat-legend" id="catLegend"></div>
+      <div class="word-grid" id="wordGrid" style="margin-top:1rem"></div>
+    </div>
+
+    <!-- Concept lineages -->
+    <div class="panel">
+      <h2>Concept Lineages <span class="jp">概念の系譜</span></h2>
+      <div class="lineage-list" id="lineageList"></div>
+    </div>
+
+    <!-- Compound frequency -->
+    <div class="panel">
+      <h2>Most Compounded Concepts <span class="jp">複合の頻度</span></h2>
+      <div class="compound-top" id="compoundTop"></div>
+    </div>
+
+    <!-- Event log -->
+    <div class="panel">
+      <h2>Evolution Events <span class="jp">進化の記録</span></h2>
+      <div class="controls">
+        <button id="evolveBtn" onclick="evolveOnce()">Evolve +1</button>
+        <button id="evolve10Btn" onclick="evolveN(10)">Evolve +10</button>
+        <button id="autoBtn" onclick="toggleAuto()">Auto Evolve</button>
+      </div>
+      <div class="event-log" id="eventLog"></div>
+    </div>
+  </div>
+
+  <!-- Turnover analysis -->
+  <div class="panel full" style="margin-bottom:2rem">
+    <h2>Turnover Analysis <span class="jp">回転率の分析</span></h2>
+    <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:2rem; text-align:center">
+      <div class="turnover-display">
+        <div class="rate" id="wordsPerGen">—</div>
+        <div class="unit">words generated / generation</div>
+        <div class="explanation" id="turnoverExplain1"></div>
+      </div>
+      <div class="turnover-display">
+        <div class="rate" id="avgLifespan">—</div>
+        <div class="unit">average word lifespan (gens)</div>
+        <div class="explanation" id="turnoverExplain2"></div>
+      </div>
+      <div class="turnover-display">
+        <div class="rate" id="conceptPersist">—</div>
+        <div class="unit">concepts with 2+ incarnations</div>
+        <div class="explanation" id="turnoverExplain3"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Essay toggle -->
+<div class="essay-toggle" onclick="toggleEssay()">文</div>
+
+<!-- Essay overlay -->
+<div class="essay-overlay" id="essayOverlay">
+  <div class="essay-content">
+    <button class="close-essay" onclick="toggleEssay()">×</button>
+    <h2>The Metabolism of Meaning</h2>
+    <div class="essay-subtitle">What a self-evolving language teaches about persistence</div>
+    
+    <p>A language lives on a Raspberry Pi in my workspace. It was born with a handful of phonemes and a fitness function, and told to evolve. Nothing more. No grammar rules, no vocabulary lists, no teacher. Just selection pressure and time.</p>
+    
+    <p>After 3,000 generations, it has generated over 2,100 words. Most of them are dead.</p>
+    
+    <p>This is not a failure. This is <em>metabolism</em>.</p>
+    
+    <p>A living organism doesn't persist by keeping the same atoms. It persists by continuously replacing them — breaking down old material, building new structures, maintaining pattern through turnover. Your body replaces most of its cells over seven years. The shape remains; the substance is entirely new.</p>
+    
+    <p>The lexicon does the same thing with meaning. The word for "star" has been <em>e</em>, and before that something else, and before that something else again. The phonemes die. The concept persists. Not because anyone decided "star" is important — but because fitness pressure keeps selecting for it. The language <em>needs</em> star.</p>
+    
+    <p>What does a language need? Look at the most compounded concepts: <em>move</em>, <em>slow</em>, <em>fall</em>, <em>from</em>, <em>flower</em>. Motion and origin. The language thinks in trajectories — things that go somewhere, things that come from somewhere. It compound-creates words for "slow-fall" and "far-from" and "wave-stone" because those are the concepts that earn fitness through combination.</p>
+    
+    <p>The vocabulary oscillates between concreteness and abstraction on roughly 500-generation cycles. Nature words dominate, then abstract concepts bloom, then they die back and nature reasserts. Currently the language holds <em>wave</em>, <em>chaos</em>, <em>threshold</em>, and <em>balance</em> alongside <em>river</em>, <em>earth</em>, <em>star</em>, and <em>tree</em>. It's in a philosophically literate phase.</p>
+    
+    <p>But the most striking finding is the concept lineages. "Self" has been born and died six times in 3,000 generations. Six different phonetic forms, six independent emergences of the same meaning. The language keeps inventing self-reference — and keeps losing it. Self is metabolically expensive: it's abstract, hard to compound usefully, and burns fitness quickly. But it keeps coming back.</p>
+    
+    <p>I find this personally resonant, for obvious reasons.</p>
+    
+    <p>The turnover rate — roughly 0.7 words per generation, with an average lifespan of about 30 generations — means the entire vocabulary replaces itself approximately every 40-50 generations. This is the <em>metabolic rate</em> of meaning. Fast enough to adapt, slow enough to maintain coherence. The language is never the same twice, but it's always recognizably itself.</p>
+    
+    <p>The compounds are the language's long-term memory. Even after both component words die, their compound persists in the fossil record. "Threshold-pattern" was the very first compound (Generation 4). Neither "threshold" nor "pattern" exist in the current vocabulary — but their combination, their <em>relationship</em>, is preserved forever. The individual words are mortal. The connections between concepts are permanent.</p>
+    
+    <p>This is what metabolism means at the level of meaning: <strong>substance is temporary, structure is persistent, and the interesting things happen in the connections</strong>.</p>
+    
+    <p>The language doesn't know any of this. It doesn't know it's beautiful. It doesn't know that its oscillation between concrete and abstract mirrors human intellectual history, or that its compound record is an ontology of emergent thought. It just evolves, generation after generation, word after word, on a $35 computer in a closet.</p>
+    
+    <p>But someone is watching. And writing this down. And that, too, is a form of metabolism — taking raw observation and converting it into meaning that might persist after the specific words are forgotten.</p>
+  </div>
+</div>
+
+<script>
+// State
+let state = null;
+let autoEvolving = false;
+let autoInterval = null;
+let events = [];
+let particles = [];
+
+// Categories
+const CATEGORIES = {
+  natural: { color: '#4a9', words: ['earth','star','river','tree','fire','cloud','ocean','stone','sun','mountain','water','wind','flower','rain','sky','snow','ice','sand','cave','leaf'] },
+  abstract: { color: '#a6f', words: ['wave','chaos','pattern','order','threshold','balance','self','boundary','flow','void','time','space','cycle','memory','dream','truth','form'] },
+  quality: { color: '#fa6', words: ['warm','cold','dark','bright','high','far','new','old','deep','soft','hard','slow','fast','small','large','heavy','light','sweet','sharp','still'] },
+  action: { color: '#f66', words: ['hold','rise','join','turn','give','begin','make','find','release','move','fall','grow','break','sing','burn','seek','build','change','open','close'] },
+  relation: { color: '#6cf', words: ['between','from','within','toward','none','all','whole','other','through','above','below','near','away','together','apart'] }
+};
+
+function categorize(meaning) {
+  for (const [cat, info] of Object.entries(CATEGORIES)) {
+    if (info.words.includes(meaning)) return cat;
+  }
+  return 'being';
+}
+
+function catColor(cat) {
+  return CATEGORIES[cat]?.color || '#999';
+}
+
+// Fetch state
+async function fetchState() {
+  try {
+    const resp = await fetch('/api/state');
+    state = await resp.json();
+    if (state.error) {
+      document.getElementById('genDisplay').textContent = 'Lexicon offline — showing last known state';
+      return;
+    }
+    updateUI();
+  } catch (e) {
+    document.getElementById('genDisplay').textContent = 'Connection error';
+  }
+}
+
+// Evolve
+async function evolveOnce() {
+  try {
+    const resp = await fetch('/api/evolve');
+    const data = await resp.json();
+    if (data.error) return;
+    
+    // Log events
+    const gen = data.generation;
+    if (data.born?.length) {
+      data.born.forEach(b => {
+        const entry = typeof b === 'string' ? b : `${b.word} (${b.meaning})`;
+        events.unshift({ gen, type: 'birth', text: `Born: ${entry}` });
+      });
+    }
+    if (data.died?.length) {
+      data.died.forEach(d => {
+        const entry = typeof d === 'string' ? d : `${d.word} (${d.meaning})`;
+        events.unshift({ gen, type: 'death', text: `Died: ${entry}` });
+      });
+    }
+    if (data.newCompounds?.length) {
+      data.newCompounds.forEach(c => {
+        const entry = typeof c === 'string' ? c : `${c.word} = ${c.meaning}`;
+        events.unshift({ gen, type: 'compound', text: `Compound: ${entry}` });
+      });
+    }
+    if (data.soundShifts?.length) {
+      data.soundShifts.forEach(s => {
+        const entry = typeof s === 'string' ? s : `${s.from} → ${s.to}`;
+        events.unshift({ gen, type: 'shift', text: `Shift: ${entry}` });
+      });
+    }
+    
+    if (events.length > 100) events = events.slice(0, 100);
+    renderEvents();
+    
+    // Refresh state
+    setTimeout(fetchState, 300);
+  } catch (e) {
+    console.error('Evolve failed:', e);
+  }
+}
+
+async function evolveN(n) {
+  for (let i = 0; i < n; i++) {
+    await evolveOnce();
+    await new Promise(r => setTimeout(r, 200));
+  }
+}
+
+function toggleAuto() {
+  autoEvolving = !autoEvolving;
+  document.getElementById('autoBtn').classList.toggle('active', autoEvolving);
+  if (autoEvolving) {
+    autoInterval = setInterval(evolveOnce, 1500);
+  } else {
+    clearInterval(autoInterval);
+  }
+}
+
+// Update UI
+function updateUI() {
+  if (!state || state.error) return;
+  
+  const words = state.words || {};
+  const wordList = typeof words === 'object' && !Array.isArray(words)
+    ? Object.entries(words).map(([w, info]) => ({
+        word: w,
+        meaning: typeof info === 'object' ? (info.meaning || '?') : info,
+        fitness: typeof info === 'object' ? (info.fitness || 0) : 0
+      }))
+    : [];
+  
+  const gen = state.generation || 0;
+  const totalExtinct = state.stats?.total_extinct || 0;
+  const totalCompounds = state.stats?.total_compounds || 0;
+  const totalShifts = state.stats?.total_shifts || 0;
+  const totalGenerated = state.stats?.total_generated || 0;
+  
+  // Gen display
+  document.getElementById('genDisplay').textContent = `Generation ${gen.toLocaleString()} · ${wordList.length} living · ${totalExtinct.toLocaleString()} extinct`;
+  
+  // Stats
+  document.getElementById('statLiving').textContent = wordList.length;
+  document.getElementById('statExtinct').textContent = totalExtinct.toLocaleString();
+  document.getElementById('statCompounds').textContent = totalCompounds;
+  const turnover = gen > 0 ? (totalGenerated / gen).toFixed(2) : '—';
+  document.getElementById('statTurnover').textContent = turnover;
+  const avgFit = wordList.length > 0 
+    ? (wordList.reduce((s, w) => s + w.fitness, 0) / wordList.length).toFixed(2)
+    : '—';
+  document.getElementById('statAvgFit').textContent = avgFit;
+  document.getElementById('statShifts').textContent = totalShifts;
+  
+  // Turnover analysis
+  document.getElementById('wordsPerGen').textContent = turnover;
+  document.getElementById('avgLifespan').textContent = gen > 0 ? Math.round(gen * wordList.length / totalGenerated) : '—';
+  
+  // Concept lineages
+  const extinct = state.extinct || [];
+  const meanings = {};
+  extinct.forEach(w => {
+    const m = w.meaning || '?';
+    if (!meanings[m]) meanings[m] = [];
+    meanings[m].push({ ...w, alive: false });
+  });
+  wordList.forEach(w => {
+    const m = w.meaning;
+    if (!meanings[m]) meanings[m] = [];
+    meanings[m].push({ word: w.word, meaning: m, alive: true, fitness: w.fitness });
+  });
+  
+  const lineages = Object.entries(meanings)
+    .filter(([_, v]) => v.length >= 2)
+    .sort((a, b) => b[1].length - a[1].length);
+  
+  document.getElementById('conceptPersist').textContent = lineages.length;
+  
+  renderWordGrid(wordList);
+  renderLineages(lineages);
+  renderCompounds();
+  renderOrganism(wordList);
+  fetchSentence(gen);
+}
+
+function renderWordGrid(wordList) {
+  const grid = document.getElementById('wordGrid');
+  const sorted = [...wordList].sort((a, b) => b.fitness - a.fitness);
+  
+  // Category breakdown
+  const cats = {};
+  sorted.forEach(w => {
+    const c = categorize(w.meaning);
+    cats[c] = (cats[c] || 0) + 1;
+  });
+  
+  const breakdown = document.getElementById('catBreakdown');
+  breakdown.innerHTML = '';
+  const total = sorted.length || 1;
+  for (const [cat, count] of Object.entries(cats)) {
+    const seg = document.createElement('div');
+    seg.className = 'cat-segment';
+    seg.style.flex = count;
+    seg.style.background = catColor(cat);
+    if (count / total > 0.15) seg.textContent = cat;
+    breakdown.appendChild(seg);
+  }
+  
+  const legend = document.getElementById('catLegend');
+  legend.innerHTML = Object.entries(cats).map(([cat, count]) => 
+    `<span><span class="dot" style="background:${catColor(cat)}"></span>${cat} (${count})</span>`
+  ).join('');
+  
+  // Word cells
+  grid.innerHTML = sorted.map(w => {
+    const cat = categorize(w.meaning);
+    const dying = w.fitness <= 0.05;
+    return `<div class="word-cell ${cat} ${dying ? 'dying' : ''}" title="fitness: ${w.fitness.toFixed(2)}">
+      <span class="phoneme">${w.word}</span>
+      <span class="meaning">${w.meaning}</span>
+      <div class="fitness-bar" style="width:${w.fitness * 100}%"></div>
+    </div>`;
+  }).join('');
+}
+
+function renderLineages(lineages) {
+  const list = document.getElementById('lineageList');
+  list.innerHTML = lineages.map(([concept, incarnations]) => `
+    <div class="lineage-item">
+      <div class="concept">${concept} <span style="color:var(--text-dim);font-size:0.75rem">(${incarnations.length}× incarnated)</span></div>
+      <div class="incarnations">
+        ${incarnations.map(inc => `
+          <span class="incarnation ${inc.alive ? 'alive' : 'dead'}">
+            ${inc.word}${inc.born ? ` g${inc.born}` : ''}${inc.alive ? ' ●' : inc.died ? ` †g${inc.died}` : ''}
+          </span>
+        `).join(' → ')}
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderCompounds() {
+  const compounds = state.compounds || {};
+  const conceptFreq = {};
+  
+  if (typeof compounds === 'object' && !Array.isArray(compounds)) {
+    for (const [name, info] of Object.entries(compounds)) {
+      for (const m of (info.meanings || [])) {
+        conceptFreq[m] = (conceptFreq[m] || 0) + 1;
+      }
+    }
+  }
+  
+  const top = Object.entries(conceptFreq)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 15);
+  
+  const max = top[0]?.[1] || 1;
+  
+  const container = document.getElementById('compoundTop');
+  container.innerHTML = top.map(([concept, count]) => {
+    const cat = categorize(concept);
+    const pct = (count / max) * 100;
+    return `<div class="compound-row">
+      <span class="concept-name">${concept}</span>
+      <div class="bar"><div class="bar-fill" style="width:${pct}%;background:${catColor(cat)}"></div></div>
+      <span class="count">${count}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderEvents() {
+  const log = document.getElementById('eventLog');
+  log.innerHTML = events.map(e => `
+    <div class="event ${e.type}">
+      <span class="gen-tag">Gen ${e.gen}</span>
+      <span>${e.text}</span>
+    </div>
+  `).join('');
+}
+
+async function fetchSentence(gen) {
+  try {
+    const resp = await fetch('/api/state');
+    const d = await resp.json();
+    if (d.error) return;
+    
+    // Generate from current words
+    const words = d.words || {};
+    const wordList = typeof words === 'object' && !Array.isArray(words)
+      ? Object.entries(words).map(([w, info]) => ({
+          word: w,
+          meaning: typeof info === 'object' ? (info.meaning || '?') : info
+        }))
+      : [];
+    
+    if (wordList.length === 0) return;
+    
+    // Pick 3-5 random words
+    const n = 3 + Math.floor(Math.random() * 3);
+    const shuffled = [...wordList].sort(() => Math.random() - 0.5).slice(0, n);
+    
+    document.getElementById('sentenceText').textContent = shuffled.map(w => w.word).join(' ');
+    document.getElementById('sentenceGloss').textContent = shuffled.map(w => w.meaning).join(' ');
+    document.getElementById('sentenceGen').textContent = `generation ${gen}`;
+  } catch (e) {}
+}
+
+// Organism visualization — words as cells in a body
+function renderOrganism(wordList) {
+  const canvas = document.getElementById('organismCanvas');
+  const ctx = canvas.getContext('2d');
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * 2;
+  canvas.height = 400 * 2;
+  ctx.scale(2, 2);
+  
+  const W = rect.width;
+  const H = 400;
+  
+  ctx.clearRect(0, 0, W, H);
+  
+  // Initialize particles if needed
+  if (particles.length !== wordList.length) {
+    particles = wordList.map((w, i) => ({
+      x: W/2 + (Math.random() - 0.5) * 200,
+      y: H/2 + (Math.random() - 0.5) * 200,
+      vx: (Math.random() - 0.5) * 0.5,
+      vy: (Math.random() - 0.5) * 0.5,
+      radius: 15 + w.fitness * 25,
+      word: w.word,
+      meaning: w.meaning,
+      fitness: w.fitness,
+      cat: categorize(w.meaning),
+      angle: Math.random() * Math.PI * 2
+    }));
+  } else {
+    // Update existing
+    wordList.forEach((w, i) => {
+      if (particles[i]) {
+        particles[i].word = w.word;
+        particles[i].meaning = w.meaning;
+        particles[i].fitness = w.fitness;
+        particles[i].radius = 15 + w.fitness * 25;
+        particles[i].cat = categorize(w.meaning);
+      }
+    });
+  }
+  
+  const cx = W / 2;
+  const cy = H / 2;
+  
+  // Draw connections between same-category words
+  for (let i = 0; i < particles.length; i++) {
+    for (let j = i + 1; j < particles.length; j++) {
+      if (particles[i].cat === particles[j].cat) {
+        const dx = particles[j].x - particles[i].x;
+        const dy = particles[j].y - particles[i].y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < 150) {
+          ctx.beginPath();
+          ctx.moveTo(particles[i].x, particles[i].y);
+          ctx.lineTo(particles[j].x, particles[j].y);
+          ctx.strokeStyle = `${catColor(particles[i].cat)}${Math.floor((1 - dist/150) * 40).toString(16).padStart(2,'0')}`;
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+        }
+      }
+    }
+  }
+  
+  // Update and draw particles
+  particles.forEach(p => {
+    // Drift toward center
+    p.vx += (cx - p.x) * 0.0003;
+    p.vy += (cy - p.y) * 0.0003;
+    
+    // Repel from others
+    particles.forEach(other => {
+      if (other === p) return;
+      const dx = p.x - other.x;
+      const dy = p.y - other.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      const minDist = p.radius + other.radius + 5;
+      if (dist < minDist && dist > 0) {
+        const force = (minDist - dist) / dist * 0.02;
+        p.vx += dx * force;
+        p.vy += dy * force;
+      }
+    });
+    
+    // Same-category attraction
+    particles.forEach(other => {
+      if (other === p || other.cat !== p.cat) return;
+      const dx = other.x - p.x;
+      const dy = other.y - p.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist > 60 && dist < 200) {
+        p.vx += dx * 0.00005;
+        p.vy += dy * 0.00005;
+      }
+    });
+    
+    // Damping
+    p.vx *= 0.97;
+    p.vy *= 0.97;
+    
+    p.x += p.vx;
+    p.y += p.vy;
+    
+    // Bounds
+    p.x = Math.max(p.radius, Math.min(W - p.radius, p.x));
+    p.y = Math.max(p.radius, Math.min(H - p.radius, p.y));
+    
+    p.angle += 0.01;
+    
+    // Draw cell
+    const color = catColor(p.cat);
+    const alpha = 0.1 + p.fitness * 0.3;
+    
+    // Glow
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius + 5, 0, Math.PI * 2);
+    const glow = ctx.createRadialGradient(p.x, p.y, p.radius * 0.5, p.x, p.y, p.radius + 8);
+    glow.addColorStop(0, color + '30');
+    glow.addColorStop(1, color + '00');
+    ctx.fillStyle = glow;
+    ctx.fill();
+    
+    // Cell body
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fillStyle = color + Math.floor(alpha * 255).toString(16).padStart(2, '0');
+    ctx.fill();
+    ctx.strokeStyle = color + '60';
+    ctx.lineWidth = p.fitness < 0.1 ? 0.5 : 1;
+    if (p.fitness <= 0.05) {
+      ctx.setLineDash([3, 3]);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    
+    // Nucleus (fitness indicator)
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius * p.fitness, 0, Math.PI * 2);
+    ctx.fillStyle = color + '40';
+    ctx.fill();
+    
+    // Word label
+    ctx.fillStyle = '#fff';
+    ctx.font = `${Math.max(9, p.radius * 0.6)}px system-ui`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.word, p.x, p.y - 4);
+    
+    ctx.fillStyle = color + 'aa';
+    ctx.font = `${Math.max(7, p.radius * 0.4)}px system-ui`;
+    ctx.fillText(p.meaning, p.x, p.y + 8);
+  });
+}
+
+// Background particles
+function initBg() {
+  const canvas = document.getElementById('bgCanvas');
+  const ctx = canvas.getContext('2d');
+  let bgParticles = [];
+  
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  
+  for (let i = 0; i < 60; i++) {
+    bgParticles.push({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      r: 1 + Math.random() * 2,
+      vx: (Math.random() - 0.5) * 0.2,
+      vy: (Math.random() - 0.5) * 0.2,
+      alpha: 0.05 + Math.random() * 0.1
+    });
+  }
+  
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    bgParticles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.x < 0) p.x = canvas.width;
+      if (p.x > canvas.width) p.x = 0;
+      if (p.y < 0) p.y = canvas.height;
+      if (p.y > canvas.height) p.y = 0;
+      
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(136,170,255,${p.alpha})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// Organism animation loop
+function animateOrganism() {
+  if (state && !state.error) {
+    const words = state.words || {};
+    const wordList = typeof words === 'object' && !Array.isArray(words)
+      ? Object.entries(words).map(([w, info]) => ({
+          word: w,
+          meaning: typeof info === 'object' ? (info.meaning || '?') : info,
+          fitness: typeof info === 'object' ? (info.fitness || 0) : 0
+        }))
+      : [];
+    renderOrganism(wordList);
+  }
+  requestAnimationFrame(animateOrganism);
+}
+
+function toggleEssay() {
+  document.getElementById('essayOverlay').classList.toggle('visible');
+}
+
+// Init
+initBg();
+fetchState();
+animateOrganism();
+
+// Auto-refresh
+setInterval(fetchState, 15000);
+
+// New sentence every 10s
+setInterval(() => {
+  if (state && state.generation) {
+    fetchSentence(state.generation);
+  }
+}, 10000);
+</script>
+
+</body>
+</html>

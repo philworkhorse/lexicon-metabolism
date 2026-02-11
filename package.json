@@ -1,0 +1,12 @@
+{
+  "name": "lexicon-metabolism",
+  "version": "1.0.0",
+  "description": "語彙の代謝 — The metabolic life of an evolving language",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
